@@ -251,7 +251,7 @@ defaults to the current time if omitted.
 
 | | Tests | Lines covered |
 |---|---|---|
-| API | 144 | 97% |
+| API | 145 | 97% |
 | Website | 134 | 99% |
 
 - The API tests send real requests to a temporary MongoDB, including several at once, to

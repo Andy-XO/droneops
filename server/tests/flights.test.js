@@ -170,6 +170,25 @@ describe('retrying a flight submission', () => {
     expect((await getDetail(agent, other)).drone.totalFlightHours).toBe(0);
   });
 
+  test('saves one flight when two drones use the same submission ID at once', async () => {
+    const drones = [await addDrone(agent), await addDrone(agent)];
+    const results = await Promise.all(drones.map((drone) => fly(agent, drone, submission)));
+
+    expect(results.map(({ status }) => status).sort()).toEqual([201, 409]);
+    expect(await Flight.countDocuments()).toBe(1);
+    for (const [i, res] of results.entries()) {
+      const detail = await getDetail(agent, drones[i]);
+      if (res.status === 201) {
+        expect(detail.flights).toEqual([res.body.data.flight]);
+        expect(detail.drone.totalFlightHours).toBe(submission.durationHours);
+      } else {
+        expectError(res, 409, 'FLIGHT_SUBMISSION_CONFLICT');
+        expect(detail.flights).toEqual([]);
+        expect(detail.drone.totalFlightHours).toBe(0);
+      }
+    }
+  });
+
   test('requires a UUID and an explicit date for retryable requests', async () => {
     const drone = await addDrone(agent);
     expectInvalid(await fly(agent, drone, { submissionId: submission.submissionId }), 'flightDate');
