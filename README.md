@@ -80,10 +80,11 @@ drone flying. This is why MongoDB must be a replica set, as Atlas is.
 
 You need [Node.js 24](https://nodejs.org) or newer. You do not need a database to try it.
 
-**1. Install.** From the project folder:
+**1. Download and install.**
 
 ```bash
-cd server
+git clone https://github.com/Andy-XO/droneops.git
+cd droneops/server
 npm install
 cd ../client
 npm install
@@ -276,7 +277,8 @@ Some of the bugs found by testing the running app. Each now has an automated tes
 - One account is one fleet. There are no teams or roles.
 - A flight logged by mistake cannot be corrected.
 - Closing the flight form or reloading the page ends retry protection for that form.
-  If the save was uncertain, check the flight log before opening a new form.
+  If the save was uncertain, check the flight log before opening a new form. Reload the page
+  first, because closing the form does not refresh the list.
 - Logging out clears the cookie, but a copied session stays valid for up to a day.
 - There is no password reset or email confirmation.
 - Two open tabs do not update each other until one reloads.
@@ -287,5 +289,41 @@ on every push.
 
 ## AI development experience – Code0
 
-The first version of this project was built with Claude Code. Work done with Code0 after that
-is described here as it happens.
+The first version of this project was built with Claude Code, which I also used to check Code0's
+work. I then used the Code0 VS Code extension for the tasks below.
+
+### 1. Understanding how a flight grounds a drone
+
+- **Code0 feature:** Chat
+- **How it helped:** It traced a flight from the request to the grounded drone and named the files
+  and functions involved.
+- **What I checked:** Code0 said `roundHours` keeps the hours right when flights arrive together. I
+  opened `hours.js`, and it only rounds a number. The database transaction does that job.
+- **Outcome:** A clear picture of the main workflow. No code changed.
+
+### 2. Security review
+
+- **Code0 feature:** Security Reviewer
+- **How it helped:** It reviewed login, sessions and the separation between accounts, and reported
+  five findings.
+- **What I checked:** One finding said a session still works after its account is deleted. I read
+  `getSessionUser`, which looks up the user on every request and answers 401 if they are gone.
+- **Outcome:** I rejected that finding, and the others needed no change.
+
+### 3. Stopping a retried flight from counting twice
+
+- **Code0 feature:** Planned mode
+- **How it helped:** If the connection dropped just after a flight was saved, sending it again added
+  the hours twice. Code0 planned and built a fix: each open form has its own ID, so the API
+  recognises a retry. I sent its first plan back, because it stored two details the fix did not need.
+- **What I checked:** I ran the API tests, which include the same flight sent six times at once.
+- **Outcome:** A retry adds the hours once. Two separate flights with the same details both count.
+
+### 4. Testing the database rule behind that fix
+
+- **Code0 feature:** Chat in Normal mode
+- **How it helped:** No test noticed when the unique index on submission IDs was removed. Code0
+  wrote one that sends the same ID for two drones at the same moment.
+- **What I checked:** I removed the index and ran the tests. Only the new test failed, because both
+  flights were saved. I put the index back, and all 145 API tests passed.
+- **Outcome:** Removing the index by mistake now fails a test.
