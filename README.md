@@ -9,7 +9,7 @@ is recorded.
 
 ![The dashboard: 7 of 10 drones can fly, two need a service soon](docs/screenshots/dashboard.jpg)
 
-## Features
+## Features and functionality
 
 - **Accounts.** Each account has a private fleet that no other account can see.
 - **Drones.** Register, edit, retire and delete them. A drone with flights can be retired but
@@ -22,7 +22,7 @@ is recorded.
 - **Maintenance.** Services to do, and a history of who did what and when.
 - **Dashboard.** Fleet availability, drones due for a service soon, and recent activity.
 
-## Technologies
+## Technologies used
 
 | Part | Built with |
 |---|---|
@@ -33,7 +33,7 @@ is recorded.
 | Tests | Jest and Supertest (API), Vitest and React Testing Library (website) |
 | Code quality | ESLint, Prettier |
 
-## Architecture
+## Application architecture
 
 ```mermaid
 flowchart LR
@@ -76,7 +76,7 @@ drone flying. This is why MongoDB must be a replica set, as Atlas is.
 └── docs/screenshots/
 ```
 
-## Setup
+## Setup and installation
 
 You need [Node.js 24](https://nodejs.org) or newer. You do not need a database to try it.
 
@@ -98,7 +98,7 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 Open `server/.env` and paste the printed text after `JWT_SECRET=`. Leave the rest as it is.
 
-## Running it
+## Running the application
 
 Use two terminals.
 
@@ -239,7 +239,19 @@ ones that should fail.
 - The website tests use the pages as a person would, against a stand-in for the API.
 - Coverage below 90% fails `npm run test:coverage`.
 
-## Limitations
+### Bugs found and fixed
+
+Some of the bugs found by testing the running app. Each now has an automated test.
+
+| What happened | Cause | Fix |
+|---|---|---|
+| Moving a second drone on the board did nothing while the first was being saved | Only one move could be in progress in the whole fleet | Moves are tracked for each drone |
+| Completing the only service on the last page showed an empty "Page 2 of 1" | Nothing changed the page when the list got shorter | The list moves to its new last page |
+| A date could not be typed into the flight filters | Browsers report the years 0002, 0020 and 0202 on the way to 2026, and each was rejected | A date is applied once its year is complete |
+| A search containing a null character returned a 500 error | MongoDB cannot search for that character | It is refused with a 400 and a clear message |
+| Sorting put "Unit 10" before "Unit 2" | MongoDB compares text one character at a time | Names are sorted with numbers in order |
+
+## Known limitations
 
 - One account is one fleet. There are no teams or roles.
 - A flight logged by mistake cannot be corrected.
