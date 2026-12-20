@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from '@jest/globals';
+import { randomUUID } from 'node:crypto';
 import { Drone } from '../src/models/Drone.js';
 import {
   MISSING_ID,
@@ -49,6 +50,19 @@ describe("another user's records look as if they do not exist", () => {
     expectError(res, 404, 'TASK_NOT_FOUND');
     expect((await getDetail(asha, grounded)).drone.status).toBe('maintenance_due');
   });
+});
+
+test('submission IDs are private to an account and never bypass drone ownership', async () => {
+  const other = await addDrone(ben);
+  const body = { submissionId: randomUUID(), flightDate: '2025-03-10T18:30:00Z' };
+  const first = await fly(asha, drone, body);
+  const second = await fly(ben, other, body);
+  expect([first.status, second.status]).toEqual([201, 201]);
+  expect(first.body.data.flight.id).not.toBe(second.body.data.flight.id);
+  expectError(await fly(ben, drone, body), 404, 'DRONE_NOT_FOUND');
+  expectError(await fly(asha, other, body), 404, 'DRONE_NOT_FOUND');
+  expect((await fly(asha, drone, body)).body.data.flight).toEqual(first.body.data.flight);
+  expect((await fly(ben, other, body)).body.data.flight).toEqual(second.body.data.flight);
 });
 
 test('lists and totals contain only your own records', async () => {

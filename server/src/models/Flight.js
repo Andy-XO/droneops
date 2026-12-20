@@ -17,6 +17,7 @@ const flightSchema = new mongoose.Schema(
       ref: 'User',
       required: [true, 'Flight must belong to a user'],
     },
+    submissionId: { type: String, select: false },
     drone: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Drone',
@@ -72,5 +73,10 @@ const flightSchema = new mongoose.Schema(
 // Order matters: equality fields first, range/sort field last.
 flightSchema.index({ owner: 1, drone: 1, flightDate: -1 });
 flightSchema.index({ owner: 1, flightDate: -1 });
+// Flights logged without a submission ID remain independent.
+flightSchema.index(
+  { owner: 1, submissionId: 1 },
+  { unique: true, partialFilterExpression: { submissionId: { $type: 'string' } } },
+);
 
 export const Flight = mongoose.model('Flight', flightSchema);

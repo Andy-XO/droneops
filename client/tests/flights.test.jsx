@@ -1,6 +1,17 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
-import { DRONE_ID, fakeApi, listOf, makeDrone, openApp, USER } from './helpers.jsx';
+import {
+  DRONE_ID,
+  fakeApi,
+  fillFlightForm,
+  listOf,
+  makeDrone,
+  OFFLINE,
+  openApp,
+  USER,
+} from './helpers.jsx';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 const flight = {
   id: 'f'.repeat(24),
@@ -119,6 +130,7 @@ test('logging a flight sends an exact moment, reports the grounding and reloads'
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   expect(api.sent('POST /flights')[0].body).toEqual({
     drone: DRONE_ID,
+    submissionId: expect.stringMatching(UUID),
     durationHours: 1.5,
     flightDate: '2026-01-05T04:30:00.000Z',
     location: 'Nashik',
@@ -127,6 +139,41 @@ test('logging a flight sends an exact moment, reports the grounding and reloads'
     notes: '',
   });
   await waitFor(() => expect(api.sent('GET /flights')).toHaveLength(2));
+});
+
+test('retrying from Flights keeps the submission until the dialog closes', async () => {
+  const api = fakeApi({ ...ROUTES, 'POST /flights': OFFLINE });
+  const { user } = openApp('/flights');
+  const { form, submit } = await fillFlightForm(user, true);
+  await submit();
+
+  expect(await form.findByRole('alert')).toHaveTextContent("Can't reach the server");
+  expect(form.getByLabelText('Drone')).toHaveValue(DRONE_ID);
+  expect(form.getByLabelText('Hours flown')).toHaveValue('2');
+  expect(form.getByLabelText('Location')).toHaveValue('Pune');
+  expect(form.getByLabelText('Flown on')).toHaveValue('2026-01-05T10:00');
+  expect(api.sent('GET /flights')).toHaveLength(1);
+  const first = api.sent('POST /flights')[0].body;
+  expect(first.submissionId).toMatch(UUID);
+  expect(first.flightDate).toBe('2026-01-05T04:30:00.000Z');
+
+  const message = 'Flight already recorded';
+  api.replies['POST /flights'] = {
+    data: { flight, drone: makeDrone(), maintenanceTask: null },
+    message,
+  };
+  await submit();
+  expect(await screen.findByText(message)).toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(api.sent('POST /flights')[1].body).toEqual(first);
+  await waitFor(() => expect(api.sent('GET /flights')).toHaveLength(2));
+
+  api.replies['POST /flights'] = { data: flight, message: 'Flight recorded.' };
+  const next = await fillFlightForm(user, true);
+  await next.submit();
+  const fresh = api.sent('POST /flights')[2].body;
+  expect(fresh).toEqual({ ...first, submissionId: expect.stringMatching(UUID) });
+  expect(fresh.submissionId).not.toBe(first.submissionId);
 });
 
 test('with nothing able to fly, the dialog says what to do', async () => {

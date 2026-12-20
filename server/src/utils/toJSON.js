@@ -6,6 +6,7 @@ export const publicJSON = {
     delete ret._id;
     delete ret.owner;
     delete ret.passwordHash;
+    delete ret.submissionId;
     return ret;
   },
 };

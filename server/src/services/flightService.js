@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { Flight } from '../models/Flight.js';
 import { AppError } from '../utils/AppError.js';
 import { roundHours } from '../utils/hours.js';
@@ -10,6 +11,32 @@ const REFUSALS = {
   inactive: 'is inactive and cannot be flown',
 };
 
+// Validate ownership first. A previous submission may itself have grounded this drone.
+const findSubmission = async (owner, details, session) => {
+  const drone = await findOwnedDrone(owner, details.drone, session);
+  const { submissionId } = details;
+  const flight = submissionId && (await Flight.findOne({ owner, submissionId }).session(session));
+  if (flight && !matchesFlight(flight, details)) {
+    throw new AppError(
+      'This submission was recorded with different details. Check the flight log before logging another flight.',
+      409,
+      'FLIGHT_SUBMISSION_CONFLICT',
+    );
+  }
+  return { drone, flight };
+};
+
+const matchesFlight = (flight, details) =>
+  flight.drone.equals(details.drone) &&
+  flight.durationHours === details.durationHours &&
+  flight.flightDate.getTime() === details.flightDate.getTime() &&
+  flight.location === details.location &&
+  flight.pilotName === details.pilotName &&
+  flight.payload === details.payload &&
+  flight.notes === details.notes;
+
+const replay = ({ flight, drone }) => ({ flight, drone, maintenanceTask: null, replayed: true });
+
 /**
  * Records a flight, adds its hours to the drone and, if that reaches the
  * service interval, grounds the drone and raises a maintenance task.
@@ -18,9 +45,11 @@ const REFUSALS = {
  * saved, the fleet would under-report hours and a drone that should be grounded
  * would keep flying. Transactions need a replica set, which Atlas provides.
  */
-export const createFlight = (owner, details) =>
+const saveFlight = (owner, details) =>
   inTransaction(async (session) => {
-    const drone = await findOwnedDrone(owner, details.drone, session);
+    const submission = await findSubmission(owner, details, session);
+    if (submission.flight) return replay(submission);
+    const { drone } = submission;
 
     if (drone.status !== 'airworthy') {
       throw new AppError(
@@ -38,6 +67,27 @@ export const createFlight = (owner, details) =>
 
     return { flight, drone, maintenanceTask };
   });
+
+export const createFlight = async (owner, details) => {
+  try {
+    return await saveFlight(owner, details);
+  } catch (error) {
+    if (
+      !details.submissionId ||
+      error.code !== 11000 ||
+      !isDeepStrictEqual(error.keyPattern, { owner: 1, submissionId: 1 })
+    ) {
+      throw error;
+    }
+
+    // A concurrent insert won. The failed transaction cannot see its commit.
+    return inTransaction(async (session) => {
+      const winner = await findSubmission(owner, details, session);
+      if (!winner.flight) throw error;
+      return replay(winner);
+    });
+  }
+};
 
 export const listFlights = async (owner, { drone, from, to, sort, page, limit }) => {
   const filter = { owner };

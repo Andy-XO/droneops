@@ -1,6 +1,15 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
-import { DRONE_ID, failure, fakeApi, listOf, makeDrone, openApp } from './helpers.jsx';
+import {
+  DRONE_ID,
+  failure,
+  fakeApi,
+  fillFlightForm,
+  listOf,
+  makeDrone,
+  OFFLINE,
+  openApp,
+} from './helpers.jsx';
 
 const ADDRESS = `/fleet/${DRONE_ID}`;
 const GET = `GET /drones/${DRONE_ID}`;
@@ -115,6 +124,69 @@ test('logging a flight here needs no choice of drone and refreshes the page', as
 
   expect(await screen.findByText('28 h left of 50 h')).toBeInTheDocument();
   expect(api.sent('POST /flights')[0].body).toMatchObject({ drone: DRONE_ID, durationHours: 2 });
+});
+
+test('retrying on a drone keeps the original submission and refreshes its history once', async () => {
+  const api = fakeApi({ [GET]: detailOf(), 'POST /flights': OFFLINE });
+  const { user } = openApp(ADDRESS);
+  const { form, submit } = await fillFlightForm(user);
+  await submit();
+  expect(await form.findByRole('alert')).toHaveTextContent("Can't reach the server");
+  expect(form.getByLabelText('Location')).toHaveValue('Pune');
+  expect(form.getByLabelText('Hours flown')).toHaveValue('2');
+  expect(form.getByLabelText('Flown on')).toHaveValue('2026-01-05T10:00');
+  expect(api.sent(GET)).toHaveLength(1);
+  const first = api.sent('POST /flights')[0].body;
+  expect(first).toMatchObject({
+    drone: DRONE_ID,
+    submissionId: expect.any(String),
+    flightDate: '2026-01-05T04:30:00.000Z',
+  });
+
+  api.replies[GET] = detailOf({ flights: [flight], hoursSinceService: 22 });
+  api.replies['POST /flights'] = {
+    data: { flight, drone: makeDrone(), maintenanceTask: null },
+    message: 'Flight already recorded',
+  };
+  await submit();
+  expect(await screen.findByText('28 h left of 50 h')).toBeInTheDocument();
+  expect(screen.getByText('Flight already recorded')).toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(api.sent('POST /flights')[1].body).toEqual(first);
+  expect(api.sent(GET)).toHaveLength(2);
+
+  api.replies['POST /flights'] = { data: flight, message: 'Flight recorded.' };
+  const next = await fillFlightForm(user);
+  await next.submit();
+  const fresh = api.sent('POST /flights')[2].body;
+  expect(fresh).toEqual({ ...first, submissionId: expect.any(String) });
+  expect(fresh.submissionId).not.toBe(first.submissionId);
+});
+
+test('edits and conflicts keep the submission ID until the user dismisses the form', async () => {
+  const api = fakeApi({ [GET]: detailOf(), 'POST /flights': OFFLINE });
+  const { user } = openApp(ADDRESS);
+  const { form, submit } = await fillFlightForm(user);
+  await submit();
+  await form.findByRole('alert');
+  const first = api.sent('POST /flights')[0].body;
+  expect(first.submissionId).toBeTruthy();
+
+  const message = 'Check the flight log before logging another flight.';
+  api.replies['POST /flights'] = failure(409, 'FLIGHT_SUBMISSION_CONFLICT', message);
+  await user.type(form.getByLabelText('Location'), ' airport');
+  await submit();
+  expect(await form.findByRole('alert')).toHaveTextContent(message);
+  expect(api.sent('POST /flights')[1].body).toEqual({ ...first, location: 'Pune airport' });
+  await user.clear(form.getByLabelText('Location'));
+  await user.type(form.getByLabelText('Location'), 'Pune');
+  await submit();
+  expect(api.sent('POST /flights')[2].body).toEqual(first);
+  expect(api.sent(GET)).toHaveLength(1);
+  await user.click(form.getByRole('button', { name: 'Cancel' }));
+  const next = await fillFlightForm(user);
+  await next.submit();
+  expect(api.sent('POST /flights')[3].body.submissionId).not.toBe(first.submissionId);
 });
 
 test('fifty flights link to the rest', async () => {

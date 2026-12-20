@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { expect, onTestFinished, vi } from 'vitest';
@@ -43,6 +43,20 @@ export const failure = (status, code, message, details = {}) => ({
 
 /** A request that never reaches the server. */
 export const OFFLINE = Symbol('offline');
+
+/** Use the same flight time even when a new dialog opens in a later minute. */
+export const fillFlightForm = async (user, chooseDrone = false) => {
+  await user.click(await screen.findByRole('button', { name: 'Log flight' }));
+  const form = within(screen.getByRole('dialog'));
+  if (chooseDrone) await user.selectOptions(await form.findByLabelText('Drone'), DRONE_ID);
+  await user.type(form.getByLabelText('Hours flown'), '2');
+  await user.type(form.getByLabelText('Location'), 'Pune');
+  fireEvent.change(form.getByLabelText('Flown on'), { target: { value: '2026-01-05T10:00' } });
+  return {
+    form,
+    submit: () => user.click(form.getByRole('button', { name: 'Log flight' })),
+  };
+};
 
 const toResponse = (reply) => {
   if (reply === null) return new Response(null, { status: 204 });

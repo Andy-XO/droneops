@@ -193,7 +193,7 @@ Every route except register, login, logout and health needs to be logged in.
 | PATCH | `/api/drones/:id` | Changes details, or marks it inactive or airworthy |
 | DELETE | `/api/drones/:id` | Deletes a drone that has no flights |
 | GET | `/api/flights` | Lists flights. Takes `drone`, `from`, `to`, `sort`, `page`, `limit` |
-| POST | `/api/flights` | Logs a flight, and grounds the drone if a service is now due |
+| POST | `/api/flights` | Logs a flight and grounds the drone if service is due. Accepts `submissionId` for retries |
 | GET | `/api/maintenance` | Lists services. Takes `status`, `page`, `limit` |
 | PATCH | `/api/maintenance/:id/complete` | Completes a service |
 | GET | `/api/stats` | Dashboard figures |
@@ -222,17 +222,37 @@ ones that should fail.
 | 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS` |
 | 403 | `FORBIDDEN_ORIGIN` |
 | 404 | `DRONE_NOT_FOUND`, `TASK_NOT_FOUND`, `ROUTE_NOT_FOUND` |
-| 409 | `EMAIL_TAKEN`, `DUPLICATE_KEY`, `DRONE_NOT_AIRWORTHY`, `SERVICE_REQUIRED`, `DRONE_HAS_FLIGHTS`, `TASK_ALREADY_COMPLETED` |
+| 409 | `EMAIL_TAKEN`, `DUPLICATE_KEY`, `DRONE_NOT_AIRWORTHY`, `FLIGHT_SUBMISSION_CONFLICT`, `SERVICE_REQUIRED`, `DRONE_HAS_FLIGHTS`, `TASK_ALREADY_COMPLETED` |
 | 413 | `PAYLOAD_TOO_LARGE` |
 | 429 | `RATE_LIMITED` |
 | 500, 503 | `INTERNAL_ERROR`, `DATABASE_UNAVAILABLE` |
+
+### Retrying a flight
+
+If the connection drops, submit the same open form again. To log a separate flight with
+identical details, open a new form.
+
+For `POST /api/flights`, generate a fresh `submissionId` (UUID) per flight and reuse it on
+every retry from that account. Include the same `flightDate` with a time zone, such as
+`2026-01-05T04:30:00Z`. An invalid UUID or a missing date with an ID returns
+`400 VALIDATION_ERROR`. Without an ID, each request logs a separate flight and the date
+defaults to the current time if omitted.
+
+- **201 Created** records the flight, adds its hours and returns any new maintenance task.
+- **200 OK** confirms a matching retry without adding hours or raising another task.
+  `data` contains the original `flight`, the current `drone` and `maintenanceTask: null`.
+  The message is “Flight already recorded” or, only while the drone is `maintenance_due`,
+  “Flight already recorded. The drone is currently grounded.”
+- **409 FLIGHT_SUBMISSION_CONFLICT** means the same ID was used with different details.
+  The API compares the drone, rounded hours, date as an instant and trimmed text. Check
+  the flight log before starting another submission.
 
 ## Testing
 
 | | Tests | Lines covered |
 |---|---|---|
-| API | 133 | 97% |
-| Website | 131 | 99% |
+| API | 144 | 97% |
+| Website | 134 | 99% |
 
 - The API tests send real requests to a temporary MongoDB, including several at once, to
   check that hours never go missing. They never use the database in `.env`.
@@ -255,7 +275,8 @@ Some of the bugs found by testing the running app. Each now has an automated tes
 
 - One account is one fleet. There are no teams or roles.
 - A flight logged by mistake cannot be corrected.
-- If the connection drops just after a flight is saved, sending it again logs it twice.
+- Closing the flight form or reloading the page ends retry protection for that form.
+  If the save was uncertain, check the flight log before opening a new form.
 - Logging out clears the cookie, but a copied session stays valid for up to a day.
 - There is no password reset or email confirmation.
 - Two open tabs do not update each other until one reloads.

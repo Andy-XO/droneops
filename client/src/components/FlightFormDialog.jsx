@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { api } from '../api/client.js';
 import { useApiQuery } from '../hooks/useApiQuery.js';
 import { useForm } from '../hooks/useForm.js';
@@ -20,6 +21,8 @@ const rules = {
 
 const FlightForm = ({ drones, initialDrone, pilotName, onClose, onSaved }) => {
   const notify = useNotify();
+  // A retry belongs to this open form, even if the user edits a field.
+  const [submissionId] = useState(() => crypto.randomUUID());
   const { field, formError, isSubmitting, handleSubmit } = useForm({
     initialValues: {
       drone: initialDrone,
@@ -34,6 +37,7 @@ const FlightForm = ({ drones, initialDrone, pilotName, onClose, onSaved }) => {
     onSubmit: async (values) => {
       const { message } = await api.createFlight({
         ...values,
+        submissionId,
         durationHours: Number(values.durationHours),
         flightDate: new Date(values.flightDate).toISOString(),
       });
