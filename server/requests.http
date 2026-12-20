@@ -1,0 +1,186 @@
+### DroneOps API. Start the server, then run these from top to bottom.
+### Needs the VS Code "REST Client" extension, which keeps the login cookie and
+### fills in the ids from earlier responses. Requests marked FAILURE should fail.
+
+@base = http://localhost:5000/api
+
+### 1. Health check
+GET {{base}}/health
+
+### 2. FAILURE: not logged in, expect 401 UNAUTHENTICATED
+GET {{base}}/drones
+
+### 3. Create an account (409 EMAIL_TAKEN if it exists; use request 4 instead)
+POST {{base}}/auth/register
+Content-Type: application/json
+
+{ "name": "Demo Pilot", "email": "demo@example.com", "password": "demo-password" }
+
+### 4. Log in
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "demo@example.com", "password": "demo-password" }
+
+### 5. FAILURE: wrong password, expect 401 INVALID_CREDENTIALS
+POST {{base}}/auth/login
+Content-Type: application/json
+
+{ "email": "demo@example.com", "password": "wrong" }
+
+### 6. Who am I?
+GET {{base}}/auth/me
+
+### 7. Register a drone with a 2-hour interval, so two flights reach it
+# @name drone
+POST {{base}}/drones
+Content-Type: application/json
+
+{
+  "name": "Surveyor 1",
+  "serialNumber": "VAT-M300-001",
+  "model": "Matrice 300 RTK",
+  "manufacturer": "DJI",
+  "batteryCount": 6,
+  "maintenanceIntervalHours": 2
+}
+
+### 8. FAILURE: same serial number in lower case, expect 409 DUPLICATE_KEY
+POST {{base}}/drones
+Content-Type: application/json
+
+{
+  "name": "Surveyor 2",
+  "serialNumber": "vat-m300-001",
+  "model": "Matrice 300 RTK",
+  "manufacturer": "DJI",
+  "batteryCount": 6,
+  "maintenanceIntervalHours": 50
+}
+
+### 9. FAILURE: empty body, expect 400 with six field errors
+POST {{base}}/drones
+Content-Type: application/json
+
+{}
+
+### 10. Register a drone with existing hours. It is 20 h into a 10 h interval,
+###     so it starts grounded.
+POST {{base}}/drones
+Content-Type: application/json
+
+{
+  "name": "Veteran",
+  "serialNumber": "VAT-M300-002",
+  "model": "Matrice 300 RTK",
+  "manufacturer": "DJI",
+  "batteryCount": 4,
+  "maintenanceIntervalHours": 10,
+  "totalFlightHours": 120,
+  "hoursAtLastService": 100
+}
+
+### 11. Flight of 1.5 hours. The drone stays airworthy.
+POST {{base}}/flights
+Content-Type: application/json
+
+{
+  "drone": "{{drone.response.body.data.id}}",
+  "durationHours": 1.5,
+  "location": "Pune, Maharashtra",
+  "pilotName": "Atharva Patil",
+  "payload": "Zenmuse H20T",
+  "notes": "Survey sortie, clear conditions"
+}
+
+### 12. Flight of 0.8 hours. Total 2.3 passes the interval: the drone is grounded.
+POST {{base}}/flights
+Content-Type: application/json
+
+{
+  "drone": "{{drone.response.body.data.id}}",
+  "durationHours": 0.8,
+  "location": "Pune, Maharashtra",
+  "pilotName": "Atharva Patil"
+}
+
+### 13. FAILURE, the guard rule: expect 409 DRONE_NOT_AIRWORTHY
+POST {{base}}/flights
+Content-Type: application/json
+
+{
+  "drone": "{{drone.response.body.data.id}}",
+  "durationHours": 1,
+  "location": "Pune, Maharashtra",
+  "pilotName": "Atharva Patil"
+}
+
+### 14. FAILURE, trying to bypass it: expect 409 SERVICE_REQUIRED
+PATCH {{base}}/drones/{{drone.response.body.data.id}}
+Content-Type: application/json
+
+{ "status": "airworthy", "maintenanceIntervalHours": 500 }
+
+### 15. FAILURE: zero duration and a future date, expect 400 with two field errors
+POST {{base}}/flights
+Content-Type: application/json
+
+{
+  "drone": "{{drone.response.body.data.id}}",
+  "durationHours": 0,
+  "flightDate": "2099-01-01T10:00:00+05:30",
+  "location": "Pune",
+  "pilotName": "Atharva Patil"
+}
+
+### 16. The drone with its flights and maintenance history
+# @name detail
+GET {{base}}/drones/{{drone.response.body.data.id}}
+
+### 17. Complete its maintenance task
+PATCH {{base}}/maintenance/{{detail.response.body.data.maintenanceTasks[0].id}}/complete
+Content-Type: application/json
+
+{ "notes": "Airframe inspected, props replaced", "completedBy": "Atharva Patil" }
+
+### 18. FAILURE: complete it again, expect 409 TASK_ALREADY_COMPLETED
+PATCH {{base}}/maintenance/{{detail.response.body.data.maintenanceTasks[0].id}}/complete
+Content-Type: application/json
+
+{ "notes": "Second attempt" }
+
+### 19. The drone can fly again
+POST {{base}}/flights
+Content-Type: application/json
+
+{
+  "drone": "{{drone.response.body.data.id}}",
+  "durationHours": 0.5,
+  "location": "Pune, Maharashtra",
+  "pilotName": "Atharva Patil",
+  "notes": "Post-service check flight"
+}
+
+### 20. FAILURE: delete a drone that has flown, expect 409 DRONE_HAS_FLIGHTS
+DELETE {{base}}/drones/{{drone.response.body.data.id}}
+
+### 21. Dashboard figures
+GET {{base}}/stats
+
+### 22. Search, filter and sort the fleet
+GET {{base}}/drones?search=matrice&status=airworthy&sort=hoursUntilService
+
+### 23. Flights for one drone
+GET {{base}}/flights?drone={{drone.response.body.data.id}}&sort=-durationHours
+
+### 24. FAILURE: malformed id, expect 400 VALIDATION_ERROR
+GET {{base}}/drones/not-a-real-id
+
+### 25. FAILURE: malformed JSON, expect 400 INVALID_JSON
+POST {{base}}/drones
+Content-Type: application/json
+
+{bad json
+
+### 26. Log out
+POST {{base}}/auth/logout

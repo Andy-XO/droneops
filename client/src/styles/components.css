@@ -1,0 +1,425 @@
+/* Service gauge: an instrument tape, marked in tenths of the service interval. */
+
+.gauge {
+  --level: var(--blue);
+}
+
+.gauge-soon {
+  --level: var(--ochre);
+}
+
+.gauge-over {
+  --level: var(--magenta);
+}
+
+.gauge-idle {
+  --level: var(--slate);
+}
+
+.gauge-tape {
+  position: relative;
+  height: 0.875rem;
+  border: 1px solid var(--ink-soft);
+  /* Ticks every tenth, over a hatched last tenth where a service is close. */
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(10% - 1px),
+      var(--line) calc(10% - 1px) 10%
+    ),
+    repeating-linear-gradient(135deg, var(--ochre) 0 2px, transparent 2px 6px) right / 10% 100%
+      no-repeat,
+    var(--sheet);
+}
+
+.gauge-used {
+  height: 100%;
+  background: var(--level);
+  opacity: 0.85;
+}
+
+.gauge-pointer {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--ink);
+}
+
+.gauge-text {
+  margin-top: var(--space-2);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.gauge-over .gauge-text {
+  font-weight: 700;
+  color: var(--magenta-dark);
+}
+
+.gauge-large .gauge-tape {
+  height: 2rem;
+}
+
+.gauge-large .gauge-scale {
+  position: relative;
+  height: 1.25rem;
+  margin-top: var(--space-2);
+  font-size: 0.8125rem;
+  color: var(--ink-soft);
+}
+
+.gauge-scale span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.gauge-scale span:first-child {
+  transform: none;
+}
+
+.gauge-scale span:last-child {
+  transform: translateX(-100%);
+}
+
+.gauge-large .gauge-text {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+/* Status */
+
+.badge {
+  display: inline-block;
+  padding: 0.125rem var(--space-2);
+  border-left: 4px solid var(--blue);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  color: var(--blue-dark);
+  background: var(--blue-tint);
+}
+
+.badge-maintenance_due {
+  border-color: var(--magenta);
+  color: var(--magenta-dark);
+  background: var(--magenta-tint);
+}
+
+.badge-inactive {
+  border-color: var(--slate);
+  color: var(--ink-soft);
+  background: var(--slate-tint);
+}
+
+/* Buttons */
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--ink-soft);
+  border-radius: var(--radius);
+  text-decoration: none;
+  color: var(--ink);
+  background: var(--sheet);
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--slate-tint);
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.button-primary {
+  border-color: var(--blue);
+  font-weight: 700;
+  color: #fff;
+  background: var(--blue);
+}
+
+.button-primary:hover:not(:disabled) {
+  color: #fff;
+  background: var(--blue-dark);
+}
+
+.button-danger {
+  border-color: var(--magenta);
+  color: var(--magenta-dark);
+}
+
+.button-danger:hover:not(:disabled) {
+  color: #fff;
+  background: var(--magenta);
+}
+
+.button-plain {
+  padding: var(--space-2);
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  background: none;
+  cursor: pointer;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.switch {
+  display: inline-flex;
+}
+
+.switch button {
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--ink-soft);
+  background: var(--sheet);
+  cursor: pointer;
+}
+
+.switch button + button {
+  border-left: 0;
+}
+
+.switch button:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.switch button:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.switch button[aria-pressed='true'] {
+  font-weight: 700;
+  color: #fff;
+  background: var(--ink);
+}
+
+/* Forms */
+
+form,
+fieldset,
+.field,
+.query-view,
+.state {
+  /* Lets wide contents, such as date inputs, shrink to fit. */
+  grid-template-columns: minmax(0, 1fr);
+}
+
+form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.field label {
+  font-size: 0.9375rem;
+}
+
+.field-optional,
+.field-hint {
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--ink-soft);
+  border-radius: var(--radius);
+  background: var(--sheet);
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field [aria-invalid='true'] {
+  border: 2px solid var(--magenta);
+}
+
+.field-error,
+.form-error {
+  font-size: 0.9375rem;
+  color: var(--magenta-dark);
+}
+
+.form-error {
+  padding: var(--space-3);
+  border-left: 4px solid var(--magenta);
+  background: var(--magenta-tint);
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: var(--space-4);
+}
+
+fieldset {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  border: 0;
+}
+
+legend {
+  padding: var(--space-3) 0 0;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+/* Tables */
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--sheet);
+}
+
+.table th,
+.table td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.table thead th {
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+.table .number {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.table .wrap {
+  overflow-wrap: anywhere;
+}
+
+.column-gauge {
+  width: 32%;
+}
+
+.detail {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+  color: var(--ink-soft);
+}
+
+/* Dialogs */
+
+.dialog {
+  width: min(34rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: var(--space-5);
+  border: 0;
+  border-top: 6px solid var(--blue);
+  color: var(--ink);
+  background: var(--sheet);
+}
+
+.dialog::backdrop {
+  background: rgb(22 36 59 / 55%);
+}
+
+.dialog > * + * {
+  margin-top: var(--space-4);
+}
+
+/* Messages and page states */
+
+.notice-region {
+  position: fixed;
+  inset: auto var(--space-4) var(--space-4);
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 40rem;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius);
+  color: #fff;
+  background: var(--ink);
+  pointer-events: auto;
+}
+
+.notice-error {
+  background: var(--magenta-dark);
+}
+
+.notice :focus-visible {
+  outline-color: #fff;
+}
+
+.callout {
+  width: fit-content;
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--magenta);
+  background: var(--sheet);
+}
+
+.state {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  padding: var(--space-6) 0;
+}
+
+.query-view {
+  display: grid;
+  gap: var(--space-5);
+  transition: opacity 0.15s;
+}
+
+.query-view[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+@media (max-width: 44rem) {
+  .hide-narrow {
+    display: none;
+  }
+
+  .table th,
+  .table td {
+    padding: var(--space-3) var(--space-2);
+  }
+}

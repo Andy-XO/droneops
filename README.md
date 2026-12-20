@@ -1,0 +1,258 @@
+# DroneOps
+
+A flight log and maintenance tracker for small drone fleets.
+
+Drones need a service after a set number of flying hours, and a spreadsheet will not stop
+anyone from flying one that is overdue. DroneOps adds up the hours from each logged flight,
+grounds a drone when it reaches its service interval, and releases it only when the service
+is recorded.
+
+![The dashboard: 7 of 10 drones can fly, two need a service soon](docs/screenshots/dashboard.jpg)
+
+## Features
+
+- **Accounts.** Each account has a private fleet that no other account can see.
+- **Drones.** Register, edit, retire and delete them. A drone with flights can be retired but
+  not deleted, so its history is kept.
+- **Automatic grounding.** The flight that reaches the interval grounds the drone and raises
+  a service. The only way back into the air is to complete that service.
+- **Fleet as a list or a board.** Search, filter and sort the list, or drag drones between
+  Airworthy, Maintenance due and Inactive. Buttons do the same for keyboard and touch.
+- **Flight log.** Filter by drone and dates. Flights cannot be changed afterwards.
+- **Maintenance.** Services to do, and a history of who did what and when.
+- **Dashboard.** Fleet availability, drones due for a service soon, and recent activity.
+
+## Technologies
+
+| Part | Built with |
+|---|---|
+| Website | React 19, React Router 8, Vite 8, plain CSS |
+| API | Node 24, Express 4, zod 4 for checking input |
+| Database | MongoDB with Mongoose 9 |
+| Accounts | JSON Web Token in an httpOnly cookie, bcrypt, helmet, express-rate-limit |
+| Tests | Jest and Supertest (API), Vitest and React Testing Library (website) |
+| Code quality | ESLint, Prettier |
+
+## Architecture
+
+```mermaid
+flowchart LR
+  Browser["React website"] -- "/api, with session cookie" --> Routes
+  subgraph API["Express API"]
+    Routes["Routes<br/>session and input checks"] --> Controllers["Controllers<br/>HTTP only"]
+    Controllers --> Services["Services<br/>business rules"]
+    Services --> Models["Mongoose models"]
+  end
+  Models --> DB[("MongoDB")]
+```
+
+The website and the API share one address. In development Vite passes `/api` on to Express,
+and in production Express serves the built website too.
+
+Logging a flight changes up to three records: the flight, the drone's hours and the service
+it raises. They are saved in one transaction, so a failure halfway cannot leave an overdue
+drone flying. This is why MongoDB must be a replica set, as Atlas is.
+
+```
+├── client/              the website
+│   ├── src/
+│   │   ├── api/         the only place that calls fetch
+│   │   ├── pages/       one component for each address
+│   │   ├── components/  shared pieces, such as the board and forms
+│   │   ├── hooks/       loading data, forms, filters
+│   │   ├── context/     the logged-in user, and notices
+│   │   ├── utils/       formatting, dates and form rules
+│   │   └── styles/
+│   └── tests/
+├── server/              the API
+│   ├── src/
+│   │   ├── config/      settings from .env, database connection
+│   │   ├── routes/  controllers/  services/  models/
+│   │   ├── schemas/     what each request may contain
+│   │   ├── middleware/  session, input, origin and error handling
+│   │   └── utils/
+│   ├── scripts/         seed and temporary database
+│   └── tests/
+└── docs/screenshots/
+```
+
+## Setup
+
+You need [Node.js 24](https://nodejs.org) or newer. You do not need a database to try it.
+
+**1. Install.** From the project folder:
+
+```bash
+cd server
+npm install
+cd ../client
+npm install
+```
+
+**2. Create the settings file.** In `server`:
+
+```bash
+cp .env.example .env
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+Open `server/.env` and paste the printed text after `JWT_SECRET=`. Leave the rest as it is.
+
+## Running it
+
+Use two terminals.
+
+| In `server` | In `client` |
+|---|---|
+| `npm run dev:demo` | `npm run dev` |
+
+Open http://localhost:5173 and log in with `demo@droneops.example` and `demo-password`.
+
+`dev:demo` uses a temporary database with 11 sample drones and 40 flights. Everything in it
+is lost when it stops. The first start downloads MongoDB (about 85 MB).
+
+### With your own database
+
+1. Put your MongoDB Atlas address in `MONGO_URI` in `server/.env`, with `/droneops` before the
+   `?`. Special characters in the password must be URL-encoded, so `@` becomes `%40`.
+2. In Atlas, under **Network Access**, allow your current IP address.
+3. Run `npm run dev` in `server` instead of `npm run dev:demo`.
+
+| Message at startup | Meaning |
+|---|---|
+| `Invalid environment` | A value in `.env` is missing or wrong. The message names it |
+| `bad auth : Authentication failed` | The database username or password is wrong |
+| `querySrv ECONNREFUSED` | Node cannot look up `mongodb+srv://`. Use the long `mongodb://` address |
+
+To add the same sample data there, run `npm run seed`. It adds one demo account and does not
+touch any other.
+
+### The production version
+
+Run `npm run build` in `client`. In `server/.env`, set `NODE_ENV=production` and
+`CLIENT_ORIGIN` to the address people will open, such as `http://localhost:5000`. Then
+`npm start` in `server` serves the website and the API together.
+
+### All commands
+
+| Command | Where | Does |
+|---|---|---|
+| `npm run dev` | both | Starts with automatic reloading |
+| `npm run dev:demo` | server | Starts with a temporary database and sample data |
+| `npm run dev:memory` | server | The same, but empty |
+| `npm run seed` | server | Adds the demo account to your database |
+| `npm run seed:reset` | server | Deletes the demo account and adds it again |
+| `npm test` | both | Runs the tests |
+| `npm run test:coverage` | both | Runs the tests and measures coverage |
+| `npm run lint` | both | Checks for code problems |
+| `npm run format` | both | Formats the code |
+| `npm run build` | client | Builds the website for production |
+| `npm start` | server | Runs the API, and the built website in production |
+
+### Settings in `server/.env`
+
+| Name | Needed | Meaning |
+|---|---|---|
+| `MONGO_URI` | With your own database | The database address |
+| `JWT_SECRET` | Always | At least 32 random characters, used to sign sessions |
+| `CLIENT_ORIGIN` | In production | The address people open. Defaults to `http://localhost:5173` |
+| `PORT` | No | Defaults to 5000 |
+| `NODE_ENV` | In production | Set to `production` |
+| `TRUST_PROXY` | Behind a proxy | How many reverse proxies are in front. Defaults to 0 |
+
+`.env` is ignored by Git. Never commit it.
+
+## Screenshots
+
+**The board.** Overdue drones wait in the middle column until their service is done.
+
+![The fleet board with three columns](docs/screenshots/board.jpg)
+
+**A drone.** The gauge shows hours flown since the last service. The striped end is the last
+tenth of the interval.
+
+![A drone's page with its service gauge and flights](docs/screenshots/drone.jpg)
+
+**The flight log.**
+
+![The flight log with filters for drone and dates](docs/screenshots/flights.jpg)
+
+## API
+
+Every route except register, login, logout and health needs to be logged in.
+
+| Method | Path | Does |
+|---|---|---|
+| POST | `/api/auth/register` | Creates an account and logs in |
+| POST | `/api/auth/login` | Logs in |
+| POST | `/api/auth/logout` | Logs out |
+| GET | `/api/auth/me` | The logged-in user |
+| GET | `/api/drones` | Lists drones. Takes `search`, `status`, `sort`, `page`, `limit` |
+| POST | `/api/drones` | Registers a drone |
+| GET | `/api/drones/:id` | A drone with its recent flights and services |
+| PATCH | `/api/drones/:id` | Changes details, or marks it inactive or airworthy |
+| DELETE | `/api/drones/:id` | Deletes a drone that has no flights |
+| GET | `/api/flights` | Lists flights. Takes `drone`, `from`, `to`, `sort`, `page`, `limit` |
+| POST | `/api/flights` | Logs a flight, and grounds the drone if a service is now due |
+| GET | `/api/maintenance` | Lists services. Takes `status`, `page`, `limit` |
+| PATCH | `/api/maintenance/:id/complete` | Completes a service |
+| GET | `/api/stats` | Dashboard figures |
+| GET | `/api/health` | Whether the API and database are working |
+
+Success returns `{ "data": … }`, with `meta` for page numbers on lists. Every error has the
+same shape:
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Validation failed",
+    "details": [{ "field": "durationHours", "message": "Must be 24 hours or less" }]
+  }
+}
+```
+
+Asking for another account's record returns 404 rather than 403, so the API never confirms
+that it exists. [server/requests.http](server/requests.http) has requests to try, including
+ones that should fail.
+
+| Status | Codes |
+|---|---|
+| 400 | `VALIDATION_ERROR`, `INVALID_ID`, `INVALID_JSON`, `BAD_REQUEST` |
+| 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS` |
+| 403 | `FORBIDDEN_ORIGIN` |
+| 404 | `DRONE_NOT_FOUND`, `TASK_NOT_FOUND`, `ROUTE_NOT_FOUND` |
+| 409 | `EMAIL_TAKEN`, `DUPLICATE_KEY`, `DRONE_NOT_AIRWORTHY`, `SERVICE_REQUIRED`, `DRONE_HAS_FLIGHTS`, `TASK_ALREADY_COMPLETED` |
+| 413 | `PAYLOAD_TOO_LARGE` |
+| 429 | `RATE_LIMITED` |
+| 500, 503 | `INTERNAL_ERROR`, `DATABASE_UNAVAILABLE` |
+
+## Testing
+
+| | Tests | Lines covered |
+|---|---|---|
+| API | 133 | 97% |
+| Website | 131 | 99% |
+
+- The API tests send real requests to a temporary MongoDB, including several at once, to
+  check that hours never go missing. They never use the database in `.env`.
+- The website tests use the pages as a person would, against a stand-in for the API.
+- Coverage below 90% fails `npm run test:coverage`.
+
+## Limitations
+
+- One account is one fleet. There are no teams or roles.
+- A flight logged by mistake cannot be corrected.
+- If the connection drops just after a flight is saved, sending it again logs it twice.
+- Logging out clears the cookie, but a copied session stays valid for up to a day.
+- There is no password reset or email confirmation.
+- Two open tabs do not update each other until one reloads.
+
+**Possible next steps:** shared fleets with pilot and engineer roles, correcting entries for
+flights, email reminders before a service is due, CSV import and export, and automatic tests
+on every push.
+
+## AI development experience – Code0
+
+The first version of this project was built with Claude Code. Work done with Code0 after that
+is described here as it happens.
